@@ -80,6 +80,18 @@ jobs:
     - name: Test
       run: dotnet test -c Release /p:TestTfmsInParallel=false --logger "console;verbosity=detailed" --no-build --logger trx --results-directory "TestResults-${{ matrix.rid }}"
 
+    # the binding still works with a libchdb before the scalar function ABI, which only registration needs
+    - name: Test with chdb-core v26.11.0-rc.2, which has no scalar functions
+      if: matrix.rid == 'linux-x64'
+      run: |
+        ./update_libchdb.sh v26.11.0-rc.2
+        dotnet build --no-restore --configuration Release
+        dotnet test -c Release /p:TestTfmsInParallel=false --logger "console;verbosity=detailed" --no-build --filter "FullyQualifiedName~ChDb.ChDbTest|FullyQualifiedName~ScalarFunctionAbiTest"
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        CHDB_TEST_ENGINE_VERSION: 26.11.0-rc.2
+        CHDB_TEST_ENGINE_WITHOUT_SCALAR_FUNCTIONS: 1
+
     # - name: Upload dotnet test results
     #   uses: actions/upload-artifact@v7
     #   with:

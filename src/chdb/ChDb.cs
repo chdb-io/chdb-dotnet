@@ -35,6 +35,13 @@ internal static class NativeMethods
 
     [DllImport(__DllName, EntryPoint = "chdb_result_error", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     internal static extern nint chdb_result_error(nint result);
+
+    // since chdb-core v26.11.2-rc.3: resolved when first called, so that an older libchdb still loads
+    [DllImport(__DllName, EntryPoint = "chdb_create_scalar_function", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    internal static extern unsafe nint chdb_create_scalar_function(nint conn, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, NativeScalarFunctionOptions* options);
+
+    [DllImport(__DllName, EntryPoint = "chdb_drop_scalar_function", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    internal static extern nint chdb_drop_scalar_function(nint conn, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 }
 
 /// <summary>
@@ -99,6 +106,7 @@ internal static class Connection
     internal static LocalResult? Query(ref Handle? connection, string? path, string query, string format, string? logLevel)
     {
         path ??= InMemoryPath;
+        ScalarFunctions.ThrowIfInFunction();
         lock (Lock)
         {
             if (connection is null || connection.Conn == IntPtr.Zero || connection.Path != path)
@@ -116,6 +124,7 @@ internal static class Connection
     /// </summary>
     internal static LocalResult? Query(string query, string format)
     {
+        ScalarFunctions.ThrowIfInFunction();
         lock (Lock)
         {
             if (_stateless is null || _stateless.Conn == IntPtr.Zero)
@@ -136,6 +145,7 @@ internal static class Connection
     {
         if (connection is null)
             return;
+        ScalarFunctions.ThrowIfInFunction();
         lock (Lock)
             CloseLocked(connection);
     }
@@ -145,10 +155,25 @@ internal static class Connection
     /// </summary>
     internal static void CloseAll(string? path)
     {
+        ScalarFunctions.ThrowIfInFunction();
         lock (Lock)
         {
             if (Open.Count > 0 && Open[0].Path == (path ?? InMemoryPath))
                 CloseAllLocked();
+        }
+    }
+
+    /// <summary>
+    /// Registers a scalar function through a connection to the running engine, starting the in-memory one if
+    /// none runs: chDB keeps the function for the process, whichever connection registers it.
+    /// </summary>
+    internal static unsafe nint CreateScalarFunction(string name, NativeScalarFunctionOptions* options)
+    {
+        lock (Lock)
+        {
+            if (Open.Count == 0)
+                _stateless = OpenLocked(InMemoryPath, null);
+            return NativeMethods.chdb_create_scalar_function(Marshal.ReadIntPtr(Open[0].Conn), name, options);
         }
     }
 
@@ -198,7 +223,7 @@ internal static class Connection
 /// <summary>
 /// Entry point for stateless chdb queries.
 /// </summary>
-public static class ChDb
+public static partial class ChDb
 {
     /// <summary>
     /// Execute a stateless query and return the result.
