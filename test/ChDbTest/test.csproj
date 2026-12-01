@@ -17,4 +17,9 @@
     <ProjectReference Include="..\..\src\chdb\chdb.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- the libchdb version that ChdbVersionTest expects the tests to run on -->
+    <AssemblyMetadata Include="ChdbVersion" Value="$(ChdbVersion)" />
+  </ItemGroup>
+
 </Project>

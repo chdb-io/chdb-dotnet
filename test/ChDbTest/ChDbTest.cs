@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace ChDb;
 
@@ -17,6 +18,19 @@ public class ChDbTest
         Assert.AreEqual("26.11.1.1\n", result.Text);
         Assert.IsNull(result.ErrorMessage);
         Assert.AreNotEqual(TimeSpan.Zero, result.Elapsed);
+    }
+
+    [DllImport("libchdb.so", EntryPoint = "chdb_version", ExactSpelling = true)]
+    private static extern IntPtr chdb_version();
+
+    [TestMethod]
+    public void ChdbVersionTest()
+    {
+        // the tests run on the libchdb Directory.Build.props pins, unless the run names another, and not on one
+        // that the library path happens to have
+        var expected = Environment.GetEnvironmentVariable("CHDB_TEST_ENGINE_VERSION")
+            ?? typeof(ChDbTest).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "ChdbVersion").Value;
+        Assert.AreEqual(expected, Marshal.PtrToStringUTF8(chdb_version()));
     }
 
     [TestMethod]
