@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <InternalsVisibleTo>tests</InternalsVisibleTo>
     <TargetFramework>netstandard2.1</TargetFramework>
     <PackageId>chdb</PackageId>
     <Title>chdb</Title>
@@ -11,6 +10,11 @@
          only downloads the library matching the target platform -->
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddRuntimeJson</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- the tests, an assembly named test, check internals such as the Arrow layouts -->
+    <InternalsVisibleTo Include="test" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- local development/tests only: copy the libchdb.so of the host platform,

@@ -85,7 +85,7 @@ internal static unsafe class ScalarFunctions
     // static, so that the native entry points stay valid for as long as chDB may call them
     private static readonly CallbackDelegate CallbackInstance = Call;
     private static readonly DestroyDelegate DestroyInstance = Destroy;
-    private static readonly IntPtr CallbackPointer = Marshal.GetFunctionPointerForDelegate(CallbackInstance);
+    internal static readonly IntPtr CallbackPointer = Marshal.GetFunctionPointerForDelegate(CallbackInstance);
     private static readonly IntPtr DestroyPointer = Marshal.GetFunctionPointerForDelegate(DestroyInstance);
 
     // registrations chDB has not destroyed yet, for the tests
@@ -102,48 +102,29 @@ internal static unsafe class ScalarFunctions
         Action<ArrowColumn[], ResultColumn, int> body)
     {
         CheckName(name);
-        foreach (var type in parameterTypes)
-        {
-            if (type != typeof(object) && !ClickHouseTypes.ContainsKey(Nullable.GetUnderlyingType(type) ?? type))
-                throw new ArgumentException($"A scalar function cannot take a parameter of type {type}.", "function");
-        }
-        var argumentTypes = options?.ArgumentTypes ?? Array.ConvertAll(parameterTypes, type => DefaultType(type, result: false));
-        if (argumentTypes.Count != parameterTypes.Length)
-            throw new ArgumentException($"{argumentTypes.Count} argument types for a function of {parameterTypes.Length} parameters.", nameof(options));
-        foreach (var type in argumentTypes)
-            CheckType(type);
+        var (argumentTypes, returnType, flags) = Declare(options, parameterTypes, typeof(TResult));
         var createResult = ResultColumn.Factory(typeof(TResult));
-        var returnType = options?.ReturnType ?? DefaultType(typeof(TResult), result: true);
-        CheckType(returnType);
-
-        var flags = 0u;
-        if (!(options?.IsPureFunction ?? parameterTypes.Length > 0))
-            flags |= VolatileFlag;
-        if (options?.HandlesNulls ?? Array.Exists(parameterTypes, type => Nullable.GetUnderlyingType(type) is not null))
-            flags |= SpecialNullHandlingFlag;
-        if (options?.BinaryStrings ?? Array.Exists(parameterTypes, type => type == typeof(byte[])))
-            flags |= BinaryStringsFlag;
 
         RequireAbi();
         ThrowIfInFunction();
-        var handle = GCHandle.Alloc(new Registration(argumentTypes.ToArray(), createResult, body));
+        var handle = GCHandle.Alloc(new Registration(argumentTypes, createResult, body));
         var handedOver = false;
-        var strings = new IntPtr[argumentTypes.Count + 1];
+        var strings = new IntPtr[argumentTypes.Length + 1];
         // counted first: another thread can drop the function, and chDB destroy it, as soon as it is registered
         Interlocked.Increment(ref Live);
         try
         {
-            for (var i = 0; i < argumentTypes.Count; i++)
+            for (var i = 0; i < argumentTypes.Length; i++)
                 strings[i] = Marshal.StringToCoTaskMemUTF8(argumentTypes[i]);
-            strings[argumentTypes.Count] = Marshal.StringToCoTaskMemUTF8(returnType);
+            strings[argumentTypes.Length] = Marshal.StringToCoTaskMemUTF8(returnType);
             fixed (IntPtr* types = strings)
             {
                 var native = new NativeScalarFunctionOptions
                 {
                     StructSize = (nuint)sizeof(NativeScalarFunctionOptions),
-                    ArgumentTypes = argumentTypes.Count == 0 ? null : (byte**)types,
-                    ArgumentCount = (nuint)argumentTypes.Count,
-                    ReturnType = (byte*)strings[argumentTypes.Count],
+                    ArgumentTypes = argumentTypes.Length == 0 ? null : (byte**)types,
+                    ArgumentCount = (nuint)argumentTypes.Length,
+                    ReturnType = (byte*)strings[argumentTypes.Length],
                     Flags = flags,
                     Callback = CallbackPointer,
                     UserData = GCHandle.ToIntPtr(handle),
@@ -169,6 +150,38 @@ internal static unsafe class ScalarFunctions
             foreach (var s in strings)
                 Marshal.FreeCoTaskMem(s);
         }
+    }
+
+    /// <summary>
+    /// How a function of <paramref name="parameterTypes"/> returning <paramref name="resultType"/> is declared to chDB:
+    /// the ClickHouse types of its arguments and result, and its chdb_scalar_function_flag bits.
+    /// </summary>
+    internal static (string[] ArgumentTypes, string ReturnType, uint Flags) Declare(ScalarFunctionOptions? options,
+        Type[] parameterTypes, Type resultType)
+    {
+        foreach (var type in parameterTypes)
+        {
+            if (type != typeof(object) && !ClickHouseTypes.ContainsKey(Nullable.GetUnderlyingType(type) ?? type))
+                throw new ArgumentException($"A scalar function cannot take a parameter of type {type}.", "function");
+        }
+        if (!ClickHouseTypes.ContainsKey(Nullable.GetUnderlyingType(resultType) ?? resultType))
+            throw new ArgumentException($"A scalar function cannot return {resultType}.", "function");
+        var argumentTypes = options?.ArgumentTypes?.ToArray() ?? Array.ConvertAll(parameterTypes, type => DefaultType(type, result: false));
+        if (argumentTypes.Length != parameterTypes.Length)
+            throw new ArgumentException($"{argumentTypes.Length} argument types for a function of {parameterTypes.Length} parameters.", nameof(options));
+        foreach (var type in argumentTypes)
+            CheckType(type);
+        var returnType = options?.ReturnType ?? DefaultType(resultType, result: true);
+        CheckType(returnType);
+
+        var flags = 0u;
+        if (!(options?.IsPureFunction ?? parameterTypes.Length > 0))
+            flags |= VolatileFlag;
+        if (options?.HandlesNulls ?? Array.Exists(parameterTypes, type => Nullable.GetUnderlyingType(type) is not null))
+            flags |= SpecialNullHandlingFlag;
+        if (options?.BinaryStrings ?? Array.Exists(parameterTypes, type => type == typeof(byte[])))
+            flags |= BinaryStringsFlag;
+        return (argumentTypes, returnType, flags);
     }
 
     internal static void Drop(string name)
@@ -223,7 +236,7 @@ internal static unsafe class ScalarFunctions
 
     // The exception as its ToString() starts, the type and message of it and its inner exceptions, without
     // the stack traces, truncated to the buffer at a character boundary.
-    private static void WriteError(Exception exception, byte* error, nuint errorSize)
+    internal static void WriteError(Exception exception, byte* error, nuint errorSize)
     {
         if (error is null || errorSize == 0)
             return;
@@ -272,7 +285,7 @@ internal static unsafe class ScalarFunctions
     /// <summary>
     /// A registered function: what chDB's <c>user_data</c> refers to.
     /// </summary>
-    private sealed class Registration
+    internal sealed class Registration
     {
         private readonly string[] _argumentTypes;
         private readonly Func<int, ResultColumn> _createResult;

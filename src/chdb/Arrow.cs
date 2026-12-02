@@ -415,8 +415,8 @@ internal sealed unsafe class ArrowColumn : IScalarFunctionReader
         var bytes = GetSpan(row, typeof(string));
         try
         {
-            fixed (byte* p = bytes)
-                return StrictUtf8.GetString(p, bytes.Length);
+            // not through a pointer, which is null for an empty value
+            return StrictUtf8.GetString(bytes);
         }
         catch (DecoderFallbackException e)
         {
