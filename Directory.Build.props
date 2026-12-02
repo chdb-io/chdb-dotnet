@@ -12,7 +12,7 @@
         <EnablePackageValidation>true</EnablePackageValidation>
         <PackageOutputPath>../../nupkg</PackageOutputPath>
         <!-- Package versions follow the bundled libchdb/ClickHouse version (built in chdb-io/chdb-core) -->
-        <ChdbVersion>26.11.0-rc.2</ChdbVersion>
+        <ChdbVersion>26.11.2-rc.3</ChdbVersion>
         <!-- without the -rc.N of a chdb-core release candidate: the packages are releases either way -->
         <ChdbPackageVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(ChdbVersion)', '-rc\.[0-9]+$', ''))</ChdbPackageVersion>
         <Version>$(ChdbPackageVersion)</Version>
