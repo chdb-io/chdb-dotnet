@@ -22,18 +22,18 @@ public record ScalarFunctionOptions
     public string? ReturnType { get; set; }
 
     /// <summary>
-    /// Whether the function can return different results for the same arguments, like <c>rand()</c>, so that
-    /// chDB evaluates it for every row instead of once for constant arguments.
-    /// By default a function without parameters is volatile and one with parameters is not.
+    /// Whether the function is pure: it returns the same result for the same arguments, so chDB may evaluate a call
+    /// with constant arguments once. Set it to <c>false</c> for one like <c>rand()</c>, which chDB then evaluates for
+    /// every row. By default a function with parameters is pure and one without parameters is not, as in DuckDB.NET.
     /// </summary>
-    public bool? Volatile { get; set; }
+    public bool? IsPureFunction { get; set; }
 
     /// <summary>
-    /// Whether NULL arguments reach the function, as <c>null</c>. Otherwise a row with a NULL argument yields NULL
-    /// without calling the function, and the result becomes <c>Nullable</c> when an argument can be NULL.
-    /// By default NULLs reach a function with a parameter of a nullable value type, such as <c>int?</c>.
+    /// Whether the function handles NULL arguments itself: they reach it as <c>null</c>. Otherwise a row with a NULL
+    /// argument yields NULL without calling the function, and the result becomes <c>Nullable</c> when an argument can
+    /// be NULL. By default a function with a parameter of a nullable value type, such as <c>int?</c>, handles NULLs.
     /// </summary>
-    public bool? SpecialNullHandling { get; set; }
+    public bool? HandlesNulls { get; set; }
 
     /// <summary>
     /// Whether <c>String</c> arguments arrive as bytes, without the check that they hold valid UTF-8 that

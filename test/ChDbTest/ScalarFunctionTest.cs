@@ -235,7 +235,7 @@ public class ScalarFunctionTest
             Query("SELECT dotnet_describe(if(number = 0, NULL, toInt64(number))), toTypeName(dotnet_describe(NULL)) FROM numbers(2)"));
         // a string takes NULLs as null when the function is declared to handle them
         ChDb.RegisterScalarFunction<string, string>(Name("dotnet_or_default"), s => s ?? "was null",
-            new ScalarFunctionOptions { SpecialNullHandling = true });
+            new ScalarFunctionOptions { HandlesNulls = true });
         Assert.AreEqual("\"a\"\n\"was null\"\n", Query("SELECT dotnet_or_default(if(number = 1, NULL, 'a')) FROM numbers(2)"));
         // then a NULL for a parameter that cannot take it fails the query
         ChDb.RegisterScalarFunction<long?, long, long>(Name("dotnet_coalesce_add"), (a, b) => (a ?? 0) + b);
@@ -263,16 +263,16 @@ public class ScalarFunctionTest
     {
         var counter = 0L;
         Func<long> next = () => Interlocked.Increment(ref counter);
-        // without parameters a function is volatile by default, so it runs for every row
+        // without parameters a function is not pure by default, so it runs for every row
         ChDb.RegisterScalarFunction(Name("dotnet_next"), next);
-        ChDb.RegisterScalarFunction(Name("dotnet_next_constant"), next, new ScalarFunctionOptions { Volatile = false });
+        ChDb.RegisterScalarFunction(Name("dotnet_next_constant"), next, new ScalarFunctionOptions { IsPureFunction = true });
         Assert.AreEqual("5,1\n", Query("SELECT count(DISTINCT dotnet_next()), count(DISTINCT dotnet_next_constant()) FROM numbers(5)"));
 
         // with parameters it is deterministic by default, so a call with constant arguments is evaluated once
         var calls = 0L;
         ChDb.RegisterScalarFunction<long, long>(Name("dotnet_deterministic"), x => Interlocked.Increment(ref calls));
         ChDb.RegisterScalarFunction<long, long>(Name("dotnet_volatile"), x => Interlocked.Increment(ref calls),
-            new ScalarFunctionOptions { Volatile = true });
+            new ScalarFunctionOptions { IsPureFunction = false });
         Assert.AreEqual("1\n", Query("SELECT count(DISTINCT dotnet_deterministic(1)) FROM numbers(5)"));
         Assert.AreEqual(1L, Interlocked.Exchange(ref calls, 0));
         Assert.AreEqual("5\n", Query("SELECT count(DISTINCT dotnet_volatile(1)) FROM numbers(5)"));
@@ -450,7 +450,7 @@ public class ScalarFunctionTest
                 else if (row % 3 == 2)
                     writer.WriteValue(readers[0].IsValid(row) ? FormattableString.Invariant($"{readers[0].GetValue(row)} ({readers[0].ClrType.Name})") : "null", row);
             }
-        }, new ScalarFunctionOptions { ArgumentTypes = ["Nullable(Float64)"], ReturnType = "Nullable(String)", SpecialNullHandling = true });
+        }, new ScalarFunctionOptions { ArgumentTypes = ["Nullable(Float64)"], ReturnType = "Nullable(String)", HandlesNulls = true });
         Assert.AreEqual("\\N\n\\N\n\"2.5 (Double)\"\n\\N\n\\N\n\"null\"\n",
             Query("SELECT dotnet_batch_describe(if(number = 5, NULL, number + 0.5)) FROM numbers(6)"));
 
@@ -551,7 +551,7 @@ public class ScalarFunctionTest
         Assert.AreEqual(100000L, Interlocked.Read(ref rows));
         Assert.IsTrue(Interlocked.Read(ref calls) >= 4, $"{calls} calls");
         var text = string.Concat(Enumerable.Repeat("😀é", 50000));
-        ChDb.RegisterScalarFunction(Name("dotnet_large_text"), () => text, new ScalarFunctionOptions { Volatile = false });
+        ChDb.RegisterScalarFunction(Name("dotnet_large_text"), () => text, new ScalarFunctionOptions { IsPureFunction = true });
         Assert.AreEqual($"{Encoding.UTF8.GetByteCount(text)}\n", Query("SELECT length(dotnet_large_text())"));
     }
 }

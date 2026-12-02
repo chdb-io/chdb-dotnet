@@ -137,13 +137,13 @@ gets an `IScalarFunctionReader` per argument (`IsValid`, `GetValue<T>`, `GetValu
 
 The options also set how chDB calls the function:
 
-- `SpecialNullHandling`: NULL arguments reach the function, as `null`, and the result keeps its declared type.
-  Otherwise a row with a NULL argument yields NULL without calling the function, and the result becomes `Nullable`
-  when an argument can be NULL. On by default for a function with a nullable value type parameter, such as `int?`;
-  a NULL for a parameter that cannot take it, such as `int`, fails the query.
-- `Volatile`: the function can return different results for the same arguments, like `rand()`, so chDB evaluates
-  it for every row instead of once for constant arguments. On by default for a function without parameters, as in
-  DuckDB.NET, and off for one with parameters.
+- `HandlesNulls`: the function handles NULL arguments itself: they reach it as `null`, and the result keeps its
+  declared type. Otherwise a row with a NULL argument yields NULL without calling the function, and the result
+  becomes `Nullable` when an argument can be NULL. On by default for a function with a nullable value type
+  parameter, such as `int?`; a NULL for a parameter that cannot take it, such as `int`, fails the query.
+- `IsPureFunction`: the function returns the same result for the same arguments, so chDB may evaluate a call with
+  constant arguments once. Set it to `false` for one like `rand()`, which chDB then evaluates for every row. As in
+  DuckDB.NET, a function with parameters is pure by default and one without parameters is not.
 - `BinaryStrings`: `String` arguments arrive as bytes, without the check that they hold valid UTF-8 that chDB makes
   otherwise. On by default for a function with a `byte[]` parameter; a `string` parameter then fails the query on a
   value that is not valid UTF-8.

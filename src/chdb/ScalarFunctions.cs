@@ -117,9 +117,9 @@ internal static unsafe class ScalarFunctions
         CheckType(returnType);
 
         var flags = 0u;
-        if (options?.Volatile ?? parameterTypes.Length == 0)
+        if (!(options?.IsPureFunction ?? parameterTypes.Length > 0))
             flags |= VolatileFlag;
-        if (options?.SpecialNullHandling ?? Array.Exists(parameterTypes, type => Nullable.GetUnderlyingType(type) is not null))
+        if (options?.HandlesNulls ?? Array.Exists(parameterTypes, type => Nullable.GetUnderlyingType(type) is not null))
             flags |= SpecialNullHandlingFlag;
         if (options?.BinaryStrings ?? Array.Exists(parameterTypes, type => type == typeof(byte[])))
             flags |= BinaryStringsFlag;
