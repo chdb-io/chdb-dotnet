@@ -37,7 +37,7 @@ jobs:
        include:
          # macos runners are arm64 since macos-14, so there is no runner to
          # actually test osx-x64 anymore - it is only packed, not tested
-         - os: ubuntu-latest
+         - os: ubuntu-24.04
            rid: linux-x64
          - os: macos-latest
            rid: osx-arm64
