@@ -1,6 +1,7 @@
 ﻿// See https://aka.ms/new-console-template for more information
 
 using System.Reflection;
+using System.Text;
 
 void PrintVersion()
 {
@@ -16,6 +17,14 @@ void PrintHelp()
     Console.WriteLine("-------------");
     Console.WriteLine("\nUsage:");
     Console.WriteLine("  chdb-tool <query> <output-format>");
+}
+
+if (OperatingSystem.IsWindows())
+{
+    // the results are UTF-8, but the console's code page is not; it outlives the process, so put it back on exit
+    var encoding = Console.OutputEncoding;
+    Console.OutputEncoding = new UTF8Encoding(false);
+    AppDomain.CurrentDomain.ProcessExit += (_, _) => Console.OutputEncoding = encoding;
 }
 
 if (args.Length == 0 || args[0] == "--help" || args[0] == "-h")
