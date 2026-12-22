@@ -32,7 +32,11 @@ jobs:
     name: Build chdb-${{ matrix.rid }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash # Git Bash on Windows
     strategy:
+      fail-fast: false
       matrix:
        include:
          # macos runners are arm64 since macos-14, so there is no runner to
@@ -41,6 +45,8 @@ jobs:
            rid: linux-x64
          - os: macos-latest
            rid: osx-arm64
+         - os: windows-2025
+           rid: win-x64
 
     steps:
     - name: 'Print manual run reason'
@@ -49,6 +55,14 @@ jobs:
         echo 'Reason: ${{ github.event.inputs.reason }}'
 
     - uses: actions/checkout@v7
+
+    # the runner's temporary directory is on the workspace's drive, which is faster than C:
+    - name: Keep the NuGet packages and temporary files off drive C
+      if: runner.os == 'Windows'
+      run: |
+        echo "NUGET_PACKAGES=$RUNNER_TEMP/nuget" >> "$GITHUB_ENV"
+        echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
 
     - name: Setup .NET Core
       uses: actions/setup-dotnet@v5
@@ -68,17 +82,34 @@ jobs:
       run: dotnet restore
 
     - name: Download chdb library
+      if: runner.os != 'Windows' # Temporary: goes with the step below
       run: ./update_libchdb.sh
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+    # Temporary: libchdb.dll from chdb-io/chdb-core#396, until a chdb-core release has
+    # windows-x86_64-libchdb.tar.gz and the engine pin moves to it.
+    - name: Download libchdb.dll from chdb-core's CI
+      if: runner.os == 'Windows'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        id=$(gh api "repos/chdb-io/chdb-core/actions/artifacts?name=chdb-windows-x86_64-libchdb&per_page=100" \
+          --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "windows-libchdb")][0].id')
+        gh api "repos/chdb-io/chdb-core/actions/artifacts/$id/zip" > artifact.zip
+        7z x -y artifact.zip && rm artifact.zip
+        mkdir -p lib/windows-x86_64
+        tar -xzf windows-x86_64-libchdb.tar.gz -C lib/windows-x86_64 libchdb.dll
+        # for ChdbVersionTest, which otherwise expects the pinned version
+        echo "CHDB_TEST_ENGINE_VERSION=26.12.0" >> "$GITHUB_ENV"
+
     - name: Build
       run: |
-        ls -lahS lib/*/libchdb.so
+        ls -lahS lib/*/libchdb.*
         dotnet build --no-restore --configuration Release
 
     - name: Test
-      run: dotnet test -c Release /p:TestTfmsInParallel=false --logger "console;verbosity=detailed" --no-build --logger trx --results-directory "TestResults-${{ matrix.rid }}"
+      run: dotnet test -c Release -p:TestTfmsInParallel=false --logger "console;verbosity=detailed" --no-build --logger trx --results-directory "TestResults-${{ matrix.rid }}"
 
     # the binding still works with a libchdb before the scalar function ABI, which only registration needs
     - name: Test with chdb-core v26.11.0-rc.2, which has no scalar functions
@@ -86,11 +117,27 @@ jobs:
       run: |
         ./update_libchdb.sh v26.11.0-rc.2
         dotnet build --no-restore --configuration Release
-        dotnet test -c Release /p:TestTfmsInParallel=false --logger "console;verbosity=detailed" --no-build --filter "FullyQualifiedName~ChDb.ChDbTest|FullyQualifiedName~ScalarFunctionAbiTest"
+        dotnet test -c Release -p:TestTfmsInParallel=false --logger "console;verbosity=detailed" --no-build --filter "FullyQualifiedName~ChDb.ChDbTest|FullyQualifiedName~ScalarFunctionAbiTest"
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         CHDB_TEST_ENGINE_VERSION: 26.11.0-rc.2
         CHDB_TEST_ENGINE_WITHOUT_SCALAR_FUNCTIONS: 1
+
+    # the tests take libchdb.dll from lib/, users from the chdb-win-x64 package
+    - name: Run a project that uses the packages
+      if: runner.os == 'Windows'
+      run: |
+        dotnet pack src/chdb/chdb.csproj -c Release
+        dotnet pack src/chdb-runtime/chdb-runtime.csproj -c Release -p:RID=win-x64
+        ls -lahS nupkg
+        dotnet new console -o "$RUNNER_TEMP/consumer"
+        cd "$RUNNER_TEMP/consumer"
+        dotnet new nugetconfig
+        dotnet nuget add source "$GITHUB_WORKSPACE/nupkg" -n local
+        dotnet add package chdb --source "$GITHUB_WORKSPACE/nupkg"
+        echo 'Console.WriteLine(ChDb.ChDb.Query("SELECT 40 + 2")?.Text);' > Program.cs
+        dotnet run -c Release -r win-x64 | tee output.txt
+        grep -qx 42 output.txt
 
     # - name: Upload dotnet test results
     #   uses: actions/upload-artifact@v7
