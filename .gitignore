@@ -6,7 +6,10 @@
 libchdb.tar.gz
 chdb.h
 chdb.hpp
+chdb.lib
+libchdb.dll.a
 **/*.so
+**/libchdb.dll
 nupkg/
 
 # claude code worktrees
