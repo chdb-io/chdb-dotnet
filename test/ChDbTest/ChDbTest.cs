@@ -21,9 +21,6 @@ public class ChDbTest
         Assert.AreNotEqual(TimeSpan.Zero, result.Elapsed);
     }
 
-    [DllImport("libchdb.so", EntryPoint = "chdb_version", ExactSpelling = true)]
-    private static extern IntPtr chdb_version();
-
     [TestMethod]
     public void ChdbVersionTest()
     {
@@ -31,7 +28,7 @@ public class ChDbTest
         // that the library path happens to have
         var expected = Environment.GetEnvironmentVariable("CHDB_TEST_ENGINE_VERSION")
             ?? typeof(ChDbTest).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "ChdbVersion").Value;
-        Assert.AreEqual(expected, Marshal.PtrToStringUTF8(chdb_version()));
+        Assert.AreEqual(expected, Marshal.PtrToStringUTF8(NativeMethods.chdb_version()));
     }
 
     [TestMethod]
@@ -156,7 +153,7 @@ public class ChDbTest
             Bob, 22, Tokyo
             Eva, 28, Paris
             """;
-        var dataPath = "/tmp/chdb/data";
+        var dataPath = Path.Combine(Path.GetTempPath(), "chdb_dätä_数据");
         if (Directory.Exists(dataPath))
             Directory.Delete(dataPath, true);
         Directory.CreateDirectory(dataPath);
@@ -178,6 +175,8 @@ public class ChDbTest
             """
             "Name","Age","City"
             """);
+        // the path reached the engine unchanged, though it is not ASCII
+        Assert.IsTrue(Directory.EnumerateFileSystemEntries(dataPath).Any());
     }
 
     [TestMethod]

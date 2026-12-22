@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
 
 namespace ChDb;
@@ -6,8 +7,30 @@ internal static class NativeMethods
 {
     private const string __DllName = "libchdb.so";
 
+#if NET
+    // Windows names the library libchdb.dll, which .NET does not derive from the name above
+    static NativeMethods()
+    {
+        if (OperatingSystem.IsWindows())
+            NativeLibrary.SetDllImportResolver(typeof(NativeMethods).Assembly, LoadOnWindows);
+    }
+
+    private static IntPtr LoadOnWindows(string name, Assembly assembly, DllImportSearchPath? searchPath)
+    {
+        if (name != __DllName)
+            return IntPtr.Zero;
+        if (RuntimeInformation.ProcessArchitecture != Architecture.X64)
+            throw new PlatformNotSupportedException(
+                $"chDB supports only x64 processes on Windows, and this one is {RuntimeInformation.ProcessArchitecture}.");
+        return NativeLibrary.Load("libchdb.dll", assembly, searchPath);
+    }
+#endif
+
+    [DllImport(__DllName, EntryPoint = "chdb_version", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    internal static extern nint chdb_version();
+
     [DllImport(__DllName, EntryPoint = "chdb_connect", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    internal static extern nint chdb_connect(int argc, string[] argv);
+    internal static extern nint chdb_connect(int argc, nint[] argv);
 
     [DllImport(__DllName, EntryPoint = "chdb_close_conn", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     internal static extern void chdb_close_conn(nint conn);
@@ -193,8 +216,18 @@ internal static class Connection
             args.Add($"--path={path}");
         if (logLevel is not null)
             args.Add($"--log-level={logLevel}");
-        var argv = args.ToArray();
-        var conn = NativeMethods.chdb_connect(argv.Length, argv);
+        // by hand, because a string[] is passed in the ANSI code page on Windows, and libchdb takes UTF-8
+        var argv = args.ConvertAll(Marshal.StringToCoTaskMemUTF8).ToArray();
+        nint conn;
+        try
+        {
+            conn = NativeMethods.chdb_connect(argv.Length, argv);
+        }
+        finally
+        {
+            foreach (var arg in argv)
+                Marshal.FreeCoTaskMem(arg);
+        }
         if (conn == IntPtr.Zero)
             throw new InvalidOperationException($"Failed to open chdb connection for path '{path}'.");
         var connection = new Handle(path, conn);
