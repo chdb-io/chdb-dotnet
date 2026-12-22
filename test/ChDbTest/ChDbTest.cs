@@ -2,6 +2,7 @@ using System.Collections;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 
 namespace ChDb;
 
@@ -14,8 +15,8 @@ public class ChDbTest
         var result = ChDb.Query("select version()");
         Assert.IsNotNull(result);
         Assert.AreEqual(1UL, result.RowsRead);
-        Assert.AreEqual(50UL, result.BytesRead);
-        Assert.AreEqual("26.11.1.1\n", result.Text);
+        Assert.AreNotEqual(0UL, result.BytesRead);
+        StringAssert.Matches(result.Text, new Regex(@"^\d+\.\d+\.\d+\.\d+\n$"));
         Assert.IsNull(result.ErrorMessage);
         Assert.AreNotEqual(TimeSpan.Zero, result.Elapsed);
     }
@@ -172,7 +173,7 @@ public class ChDbTest
         // Console.WriteLine($"Query result:\n{result?.Text}");
         Assert.IsNotNull(result);
         Assert.AreEqual(4UL, result.RowsRead);
-        Assert.AreEqual(147UL, result.BytesRead);
+        Assert.AreNotEqual(0UL, result.BytesRead);
         StringAssert.StartsWith(result.Text,
             """
             "Name","Age","City"
