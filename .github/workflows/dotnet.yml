@@ -82,26 +82,9 @@ jobs:
       run: dotnet restore
 
     - name: Download chdb library
-      if: runner.os != 'Windows' # Temporary: goes with the step below
       run: ./update_libchdb.sh
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-    # Temporary: libchdb.dll from chdb-io/chdb-core#396, until a chdb-core release has
-    # windows-x86_64-libchdb.tar.gz and the engine pin moves to it.
-    - name: Download libchdb.dll from chdb-core's CI
-      if: runner.os == 'Windows'
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        id=$(gh api "repos/chdb-io/chdb-core/actions/artifacts?name=chdb-windows-x86_64-libchdb&per_page=100" \
-          --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "windows-libchdb")][0].id')
-        gh api "repos/chdb-io/chdb-core/actions/artifacts/$id/zip" > artifact.zip
-        7z x -y artifact.zip && rm artifact.zip
-        mkdir -p lib/windows-x86_64
-        tar -xzf windows-x86_64-libchdb.tar.gz -C lib/windows-x86_64 libchdb.dll
-        # for ChdbVersionTest, which otherwise expects the pinned version
-        echo "CHDB_TEST_ENGINE_VERSION=26.12.0" >> "$GITHUB_ENV"
 
     - name: Build
       run: |
