@@ -37,11 +37,12 @@ Then you can use it in your code like this:
 ```csharp
 using ChDb;
 
-var result = ChDb.Query("select version()");
-Console.WriteLine(result.Text);
+var version = ChDb.ChDb.Query("select version()");
+Console.WriteLine(version?.Text);
 // 26.12.1.1
 var s = new Session();
-var result = s.Query("select * from system.formats where is_output = 1", "PrettyCompact");
+var formats = s.Query("select * from system.formats where is_output = 1", "PrettyCompact");
+Console.WriteLine(formats?.Text);
 // ┌─name───────────────────────────────────────┬─is_input─┬─is_output─┬─supports_parallel_parsing─┬─supports_parallel_formatting─┐
 // │ Prometheus                                 │        0 │         1 │                         0 │                            0 │
 // │ PostgreSQLWire                             │        0 │         1 │                         0 │                            0 │
@@ -49,8 +50,8 @@ var result = s.Query("select * from system.formats where is_output = 1", "Pretty
 // │ JSONEachRowWithProgress                    │        0 │         1 │                         0 │                            0 │
 // │ ODBCDriver2                                │        0 │         1 │                         0 │                            0 │
 // ...
-var result = s.Query("DESCRIBE s3('https://datasets-documentation.s3.eu-west-3.amazonaws.com/house_parquet/house_0.parquet')");
-Console.WriteLine(result.Text);
+var columns = s.Query("DESCRIBE s3('https://datasets-documentation.s3.eu-west-3.amazonaws.com/house_parquet/house_0.parquet')");
+Console.WriteLine(columns?.Text);
 ```
 
 or use it right in F# interactive with `dotnet fsi`:
