@@ -1,6 +1,7 @@
 ﻿// See https://aka.ms/new-console-template for more information
 
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 
 void PrintVersion()
@@ -25,8 +26,12 @@ if (OperatingSystem.IsWindows())
     var encoding = Console.OutputEncoding;
     Console.OutputEncoding = new UTF8Encoding(false);
     AppDomain.CurrentDomain.ProcessExit += (_, _) => Console.OutputEncoding = encoding;
-    // Ctrl+C and Ctrl+Break end the process without ProcessExit
-    Console.CancelKeyPress += (_, _) => Console.OutputEncoding = encoding;
+    // Ctrl+C and Ctrl+Break end the process without ProcessExit. Setting Console.OutputEncoding here would wait
+    // until the result is printed, because WriteLine holds the lock of the console writer.
+    Console.CancelKeyPress += (_, _) => SetConsoleOutputCP((uint)encoding.CodePage);
+
+    [DllImport("kernel32.dll")]
+    static extern bool SetConsoleOutputCP(uint codePage);
 }
 
 if (args.Length == 0 || args[0] == "--help" || args[0] == "-h")
