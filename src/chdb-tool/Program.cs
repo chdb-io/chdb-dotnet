@@ -25,6 +25,8 @@ if (OperatingSystem.IsWindows())
     var encoding = Console.OutputEncoding;
     Console.OutputEncoding = new UTF8Encoding(false);
     AppDomain.CurrentDomain.ProcessExit += (_, _) => Console.OutputEncoding = encoding;
+    // Ctrl+C and Ctrl+Break end the process without ProcessExit
+    Console.CancelKeyPress += (_, _) => Console.OutputEncoding = encoding;
 }
 
 if (args.Length == 0 || args[0] == "--help" || args[0] == "-h")
