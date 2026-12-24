@@ -15,9 +15,12 @@ A .NET Core binding for [chdb](https://doc.chdb.io) library.
 
 ### Usage
 
-Running on platforms: linux, osx, windows, and architectures: x64, arm64.
+Running on platforms: linux and osx, on x64 and arm64, and windows, on x64 only.
 
->Note for windows users - there is no windows build in sight, but you can still use it in WSL.
+>Note for windows users - chdb needs .NET 8 or later, Windows 10 1607 / Windows Server 2016 or later, and a CPU
+>with AVX2. In SQL, write paths with forward slashes, e.g. `file('C:/data/x.csv')`: a backslash starts an escape
+>sequence. .NET threads have a stack of 1.5 MB there: run a query that fails with `Stack size too large`, because
+>it is deeply nested, on a `Thread` with a larger `maxStackSize`.
 
 ```bash
 # install the package to your project
@@ -25,8 +28,8 @@ dotnet add package chdb
 ```
 
 The native library comes in a package per platform (`chdb-linux-x64`, `chdb-linux-arm64`, `chdb-osx-x64`,
-`chdb-osx-arm64`), which NuGet picks from the `chdb` package's `runtime.json` only when the project names a
-runtime identifier: set `<RuntimeIdentifier>linux-x64</RuntimeIdentifier>` (or `osx-arm64`, ...) in the project,
+`chdb-osx-arm64`, `chdb-win-x64`), which NuGet picks from the `chdb` package's `runtime.json` only when the project
+names a runtime identifier: set `<RuntimeIdentifier>linux-x64</RuntimeIdentifier>` (or `win-x64`, ...) in the project,
 or pass `-r <rid>` to `dotnet build`/`run`/`publish`.
 
 Then you can use it in your code like this:
@@ -34,11 +37,12 @@ Then you can use it in your code like this:
 ```csharp
 using ChDb;
 
-var result = ChDb.Query("select version()");
-Console.WriteLine(result.Text);
-// 26.11.1.1
+var version = ChDb.ChDb.Query("select version()");
+Console.WriteLine(version?.Text);
+// 26.12.1.1
 var s = new Session();
-var result = s.Query("select * from system.formats where is_output = 1", "PrettyCompact");
+var formats = s.Query("select * from system.formats where is_output = 1", "PrettyCompact");
+Console.WriteLine(formats?.Text);
 // ┌─name───────────────────────────────────────┬─is_input─┬─is_output─┬─supports_parallel_parsing─┬─supports_parallel_formatting─┐
 // │ Prometheus                                 │        0 │         1 │                         0 │                            0 │
 // │ PostgreSQLWire                             │        0 │         1 │                         0 │                            0 │
@@ -46,8 +50,8 @@ var result = s.Query("select * from system.formats where is_output = 1", "Pretty
 // │ JSONEachRowWithProgress                    │        0 │         1 │                         0 │                            0 │
 // │ ODBCDriver2                                │        0 │         1 │                         0 │                            0 │
 // ...
-var result = s.Query("DESCRIBE s3('https://datasets-documentation.s3.eu-west-3.amazonaws.com/house_parquet/house_0.parquet')");
-Console.WriteLine(result.Text);
+var columns = s.Query("DESCRIBE s3('https://datasets-documentation.s3.eu-west-3.amazonaws.com/house_parquet/house_0.parquet')");
+Console.WriteLine(columns?.Text);
 ```
 
 or use it right in F# interactive with `dotnet fsi`:
@@ -175,7 +179,7 @@ Requires .NET SDK 10.0 or later.
 dotnet tool install --global chdb-tool
 ```
 
-OS supported: linux, osx
+OS supported: linux, osx, windows (x64 only)
 ARCH supported: x64, arm64
 
 ### Usage
@@ -194,13 +198,14 @@ chdb "select * from system.formats where is_output = 1" PrettyCompact
 
 ```bash
 # downloads the library of the host platform, in the ChdbVersion of Directory.Build.props, into lib/<platform>/
+# (on Windows, run it in Git Bash)
 ./update_libchdb.sh
 # optionally specify explicit version and platform
-./update_libchdb.sh v26.11.2-rc.3 linux-x86_64
+./update_libchdb.sh v26.12.1-rc.1 linux-x86_64
 dotnet build -c Release
 dotnet test -c Release
 dotnet pack src/chdb/chdb.csproj -c Release
-# native packages, one per runtime identifier (expects lib/<platform>/libchdb.so)
+# native packages, one per runtime identifier (expects lib/<platform>/libchdb.so, or libchdb.dll for win-x64)
 dotnet pack src/chdb-runtime/chdb-runtime.csproj -c Release -p:RID=linux-x64
 dotnet nuget add source ./nupkg --name chdb
 dotnet tool update -g chdb-tool

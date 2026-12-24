@@ -8,7 +8,7 @@ jobs:
   deploy:
     # do not publish from forks
     if: github.repository == 'chdb-io/chdb-dotnet'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       packages: write
@@ -26,14 +26,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          for platform in linux-x86_64 linux-aarch64 macos-x86_64 macos-arm64; do
+          for platform in linux-x86_64 linux-aarch64 macos-x86_64 macos-arm64 windows-x86_64; do
             ./update_libchdb.sh "" "$platform"
           done
       - run: dotnet build --configuration Release
       - name: Create the packages
         run: |
           dotnet pack src/chdb/chdb.csproj --configuration Release --include-symbols
-          for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
+          for rid in linux-x64 linux-arm64 osx-x64 osx-arm64 win-x64; do
             dotnet pack src/chdb-runtime/chdb-runtime.csproj --configuration Release -p:RID=$rid
           done
           # the tool depends on the chdb package just built above

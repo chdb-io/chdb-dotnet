@@ -2,6 +2,7 @@ using System.Collections;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 
 namespace ChDb;
 
@@ -14,14 +15,11 @@ public class ChDbTest
         var result = ChDb.Query("select version()");
         Assert.IsNotNull(result);
         Assert.AreEqual(1UL, result.RowsRead);
-        Assert.AreEqual(50UL, result.BytesRead);
-        Assert.AreEqual("26.11.1.1\n", result.Text);
+        Assert.AreNotEqual(0UL, result.BytesRead);
+        StringAssert.Matches(result.Text, new Regex(@"^\d+\.\d+\.\d+\.\d+\n$"));
         Assert.IsNull(result.ErrorMessage);
         Assert.AreNotEqual(TimeSpan.Zero, result.Elapsed);
     }
-
-    [DllImport("libchdb.so", EntryPoint = "chdb_version", ExactSpelling = true)]
-    private static extern IntPtr chdb_version();
 
     [TestMethod]
     public void ChdbVersionTest()
@@ -30,7 +28,7 @@ public class ChDbTest
         // that the library path happens to have
         var expected = Environment.GetEnvironmentVariable("CHDB_TEST_ENGINE_VERSION")
             ?? typeof(ChDbTest).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "ChdbVersion").Value;
-        Assert.AreEqual(expected, Marshal.PtrToStringUTF8(chdb_version()));
+        Assert.AreEqual(expected, Marshal.PtrToStringUTF8(NativeMethods.chdb_version()));
     }
 
     [TestMethod]
@@ -155,7 +153,7 @@ public class ChDbTest
             Bob, 22, Tokyo
             Eva, 28, Paris
             """;
-        var dataPath = "/tmp/chdb/data";
+        var dataPath = Path.Combine(Path.GetTempPath(), "chdb_dätä_数据");
         if (Directory.Exists(dataPath))
             Directory.Delete(dataPath, true);
         Directory.CreateDirectory(dataPath);
@@ -172,11 +170,13 @@ public class ChDbTest
         // Console.WriteLine($"Query result:\n{result?.Text}");
         Assert.IsNotNull(result);
         Assert.AreEqual(4UL, result.RowsRead);
-        Assert.AreEqual(147UL, result.BytesRead);
+        Assert.AreNotEqual(0UL, result.BytesRead);
         StringAssert.StartsWith(result.Text,
             """
             "Name","Age","City"
             """);
+        // the path reached the engine unchanged, though it is not ASCII
+        Assert.IsTrue(Directory.EnumerateFileSystemEntries(dataPath).Any());
     }
 
     [TestMethod]

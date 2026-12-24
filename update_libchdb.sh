@@ -17,6 +17,9 @@ determine_platform() {
                 echo "macos-x86_64"
             fi
             ;;
+        MINGW*|MSYS*|CYGWIN*) # Git Bash
+            echo "windows-x86_64"
+            ;;
         *)
             echo "Unsupported platform"
             exit 1
@@ -69,6 +72,11 @@ if [ -z "$RELEASE" ]; then
     exit 1
 fi
 
+case "$PLATFORM" in
+    windows-*) LIB=libchdb.dll ;;
+    *) LIB=libchdb.so ;;
+esac
+
 # Notify if selected release is not the latest
 LATEST_RELEASE=$(determine_latest_release)
 if [ "$RELEASE" != "$LATEST_RELEASE" ]; then
@@ -78,12 +86,12 @@ fi
 # Download the file, untar into lib/<platform> and cleanup
 DOWNLOAD_URL="https://github.com/$REPO/releases/download/$RELEASE/$PLATFORM-libchdb.tar.gz"
 echo "Downloading $PLATFORM-libchdb.tar.gz from $DOWNLOAD_URL"
-curl -L -o libchdb.tar.gz "$DOWNLOAD_URL"
+curl --fail -L -o libchdb.tar.gz "$DOWNLOAD_URL"
 tar -xzf libchdb.tar.gz
 mkdir -p "lib/$PLATFORM"
-mv libchdb.so "lib/$PLATFORM/libchdb.so"
-chmod +x "lib/$PLATFORM/libchdb.so"
+mv "$LIB" "lib/$PLATFORM/$LIB"
+chmod +x "lib/$PLATFORM/$LIB"
 # refresh mtime, otherwise CopyToOutputDirectory=PreserveNewest may keep a stale copy
-touch "lib/$PLATFORM/libchdb.so"
+touch "lib/$PLATFORM/$LIB"
 rm -f libchdb.tar.gz
-echo "Extracted to lib/$PLATFORM/libchdb.so"
+echo "Extracted to lib/$PLATFORM/$LIB"
